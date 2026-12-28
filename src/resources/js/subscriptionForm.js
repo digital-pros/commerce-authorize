@@ -48,7 +48,11 @@ function responseHandler(response) {
             paymentFormUpdate(response.opaqueData);
     	}
     } catch (error) {
-        console.log(error);
+        console.error(error);
+        alert("Something went wrong while processing your card. Please try again.");
+        
+        var submitButton = document.querySelector('[id$="authorizeSubmit"]');
+        if (submitButton) { submitButton.disabled = false; }
     }
 }
 
