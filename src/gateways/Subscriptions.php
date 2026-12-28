@@ -31,12 +31,14 @@ use yii\base\Event;
 use yii\base\Exception;
 use yii\base\NotSupportedException;
 use yii\web\ForbiddenHttpException;
+use yii\web\NotFoundHttpException;
 
 use craft\commerce\base\SubscriptionGateway as BaseGateway;
 use craft\commerce\base\Plan;
 use craft\commerce\base\SubscriptionGateway;
 use craft\commerce\base\SubscriptionResponseInterface;
 use craft\commerce\elements\Subscription;
+use craft\commerce\errors\SubscriptionException;
 use craft\commerce\models\payments\CreditCardPaymentForm;
 use craft\commerce\models\subscriptions\CancelSubscriptionForm;
 use craft\commerce\models\subscriptions\SubscriptionPayment;
@@ -180,21 +182,26 @@ class Subscriptions extends BaseGateway
      public $duplicateWindow; 
     
     /**
-      * @event CancelSubscriptionEvent The event that is triggered after a subscription is canceled
+      * @event SubscriptionSuspendEvent The event that is triggered after a subscription is suspended
       *
-      * Plugins can get notified after a subscription gets canceled.
+      * Plugins can get notified after a subscription gets suspended.
       *
       * ```php
       * use digitalpros\commerce\authorize\events\SubscriptionSuspendEvent;
       * use digitalpros\commerce\authorize\gateways\Subscriptions;
       * use yii\base\Event;
       *
-      * Event::on(Subscriptions::class, Subscriptions::EVENT_AFTER_SUSPEND_SUBSCRIPTION, function(CancelSubscriptionEvent $e) {
+      * Event::on(Subscriptions::class, Subscriptions::EVENT_AFTER_SUSPEND_SUBSCRIPTION, function(SubscriptionSuspendEvent $e) {
       *     // Do something - maybe refund the user for the remainder of the subscription.
       * });
       * ```
       */
      const EVENT_AFTER_SUSPEND_SUBSCRIPTION = 'afterSuspendSubscription';
+     
+     /**
+      * Billing issue that is stored with a subscription when it's suspended in Authorize.net.
+      */
+     private const BILLING_ISSUE_SUSPENDED = 'Subscription Suspended';
     
 
     // Public Methods
@@ -476,7 +483,30 @@ class Subscriptions extends BaseGateway
              // Check if we're dealing with a first-time payment.
              if(isset($payload['payload']['merchantReferenceId'])) {
                 
-               $subscription = Subscription::find()->reference(str_replace("CS-", "", $payload['payload']['merchantReferenceId']))->one();
+               $reference = (string)$payload['payload']['merchantReferenceId'];
+               
+               // Regular payments also have a reference, only the ones that start with "CS-" belong to a subscription.
+               if(!str_starts_with($reference, "CS-") || $reference === "CS-") {
+                  break;
+               }
+               
+               $reference = substr($reference, 3);
+               $subscription = Subscription::find()->reference($reference)->one();
+               
+               if(empty($subscription)) {
+                  // The first payment is charged before Commerce saves the subscription, so this webhook can arrive too early.
+                  // Returning an error tells Authorize.net to send it again later.
+                  if(!Subscription::find()->reference($reference)->status(null)->exists()) {
+                     throw new NotFoundHttpException('Authorize.net Subscriptions: Payment received for a subscription that does not exist yet: ' . $reference);
+                  }
+                  
+                  Craft::warning('Authorize.net Subscriptions: Payment received for an inactive subscription: ' . $reference);
+                  break;
+               }
+               
+               if($this->hasRecordedPayment($subscription, $payload['payload']['id'])) {
+                  break;
+               }
 
                if($subscription->getOrder() !== null && !empty($subscription->getOrder()->currency)) {
                   $currency = Commerce::getInstance()->getCurrencies()->getCurrencyByIso($subscription->getOrder()->currency);
@@ -524,6 +554,15 @@ class Subscriptions extends BaseGateway
                      if($response->getTransaction()->getSubscription() !== null) {
                        
                         $subscription = Subscription::find()->reference($response->getTransaction()->getSubscription()->getId())->one();
+                        
+                        if(empty($subscription)) {
+                           Craft::warning('Authorize.net Subscriptions: No active subscription found for transaction: ' . $payload['payload']['id']);
+                           break;
+                        }
+                        
+                        if($this->hasRecordedPayment($subscription, $payload['payload']['id'])) {
+                           break;
+                        }
 
                         if($subscription->getOrder() !== null && !empty($subscription->getOrder()->currency)) {
                            $currency = Commerce::getInstance()->getCurrencies()->getCurrencyByIso($subscription->getOrder()->currency);
@@ -633,8 +672,30 @@ class Subscriptions extends BaseGateway
         }
     }
     
+    /**
+     * Whether the payment was already recorded, since Authorize.net can send the same webhook more than once.
+     */
+    private function hasRecordedPayment($subscription, $paymentReference): bool
+    {
+        foreach($subscription->getSubscriptionData()['transactions'] ?? [] as $transaction) {
+           if((string)($transaction['paymentReference'] ?? '') === (string)$paymentReference) {
+              return true;
+           }
+        }
+        
+        return false;
+    }
+    
+    /**
+     * Whether the subscription was canceled by a suspension in Authorize.net, rather than by the customer.
+     */
+    private function isSuspendedByGateway($subscription): bool
+    {
+        return $subscription->isCanceled && ($subscription->getSubscriptionData()['billingIssues'] ?? '') === self::BILLING_ISSUE_SUSPENDED;
+    }
+    
     function expireSubscription($subscription) {
-        if(!$subscription->isCanceled) {
+        if(!$subscription->isCanceled || $this->isSuspendedByGateway($subscription)) {
            return Commerce::getInstance()->getSubscriptions()->expireSubscription($subscription);
         } else {
            return true;
@@ -642,6 +703,12 @@ class Subscriptions extends BaseGateway
     }
     
     function subscriptionPayment($subscription, $payment, $nextBillingDate) {
+       
+       // A payment means that a suspended subscription is active in Authorize.net again.
+       if($this->isSuspendedByGateway($subscription)) {
+          $subscription->isCanceled = false;
+          $subscription->dateCanceled = null;
+       }
        
        // Store the transaction in the database.
        $subscriptionData = $subscription->getSubscriptionData($subscription);
@@ -1120,26 +1187,26 @@ class Subscriptions extends BaseGateway
     public function suspendSubscription($subscription) {
        
        $subscription->isCanceled = true;
-       $subscription->dateCanceled = Db::prepareDateForDb(new \DateTime());
+       $subscription->dateCanceled = new \DateTime();
        
        $subscriptionData = $subscription->getSubscriptionData();
-       $subscriptionData['billingIssues'] = "Subscription Suspended";
+       $subscriptionData['billingIssues'] = self::BILLING_ISSUE_SUSPENDED;
        $subscription->setSubscriptionData($subscriptionData);
 
        try {
            Craft::$app->getElements()->saveElement($subscription, false);
 
-           // fire an 'afterCancelSubscription' event
+           // fire an 'afterSuspendSubscription' event
            if ($this->hasEventHandlers(self::EVENT_AFTER_SUSPEND_SUBSCRIPTION)) {
-               $this->trigger(self::EVENT_AFTER_SUSPEND_SUBSCRIPTION, new SuspendSubscriptionEvent([
+               $this->trigger(self::EVENT_AFTER_SUSPEND_SUBSCRIPTION, new SubscriptionSuspendEvent([
                    'subscription' => $subscription,
-                   'suspensionDate' => Db::prepareDateForDb(new \DateTime()),
+                   'suspensionDate' => $subscription->dateCanceled,
                    'paidUntil' =>  $subscription->dateCanceled
                ]));
            }
-       } catch (Throwable $exception) {
+       } catch (\Throwable $exception) {
            Craft::warning('Failed to suspend subscription ' . $subscription->reference . ': ' . $exception->getMessage());
-           throw new SubscriptionException(Plugin::t( 'Unable to suspend subscription at this time.'));
+           throw new SubscriptionException(Craft::t('commerce', 'Unable to suspend subscription at this time.'));
        }
     }
     

@@ -5,15 +5,14 @@
  * @license https://craftcms.github.io/license/
  */
 
-use digitalpros\commerce\authorize\events;
+namespace digitalpros\commerce\authorize\events;
 
 use craft\commerce\elements\Subscription;
-use craft\commerce\models\subscriptions\SubscriptionPayment;
 use DateTime;
 use yii\base\Event;
 
 /**
- * Class SubscriptionPaymentEvent
+ * Class SubscriptionSuspendEvent
  *
  * @author Digital Pros <hello@digitalpros.co>
  * @since 2.0
@@ -29,7 +28,7 @@ class SubscriptionSuspendEvent extends Event
     public $subscription;
 
     /**
-     * @var SubscriptionPayment Subscription date
+     * @var DateTime Date the subscription was suspended
      */
     public $suspensionDate;
 
