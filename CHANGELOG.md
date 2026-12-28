@@ -1,5 +1,23 @@
 # Release Notes for Authorize.net for Craft Commerce
 
+## 4.0.11 - 2026-12-28 [CRITICAL]
+
+> {warning} This is a critical security update for sites that use the subscriptions gateway. Before updating, confirm that the Webhook Signature Key in the gateway settings matches the Signature Key in your Authorize.net account. Webhooks are now rejected when the key is empty or incorrect, and subscriptions will not be updated.
+
+> {warning} A test transaction should be processed after upgrading this plugin.
+
+### Security
+- Fixed an issue where the signature on Authorize.net webhooks was not verified in the subscriptions gateway. (thanks, agil!)
+
+### Changed
+- Subscriptions that are suspended in Authorize.net are now marked as canceled with a billing issue, and are restored when the next payment is received.
+
+### Fixed
+- Suspending a subscription in Authorize.net no longer throws an error, and the `afterSuspendSubscription` event can now be used.
+- Webhooks for regular payments, and for subscriptions that aren't in Craft, no longer throw an error in the subscriptions gateway.
+- Subscription payments are no longer recorded twice when Authorize.net sends the same webhook again.
+- JavaScript errors in the Accept.js payment forms are now shown in the console, and the submit button is enabled again so the customer can retry. (thanks, @peteeveleigh!)
+
 ## 4.0.10 - 2024-12-29
 
 > {warning} Significant changes have been made in this update, a test transaction should be processed after upgrading this plugin.

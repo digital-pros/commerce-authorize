@@ -29,17 +29,27 @@ function sendPaymentDataToAnet(eraseData) {
 }
 
 function responseHandler(response) {
-    if (response.messages.resultCode === "Error") {
-        for (var i = 0; i < response.messages.message.length; i++) {
-            console.log(response.messages.message[i].code + ": " + response.messages.message[i].text);
-        }
-        alert("Please check your credit card and try again.");
+    // Accept.js responseHandler fails if there's another JS error on the page.
+    // This try/catch loop exposes other JS errors to the developer through the console.
+    try {
+        if (response.messages.resultCode === "Error") {
+            for (var i = 0; i < response.messages.message.length; i++) {
+                console.log(response.messages.message[i].code + ": " + response.messages.message[i].text);
+            }
+            alert("Please check your credit card and try again.");
+            
+            document.querySelector('[id$="authorizeSubmit"]').disabled = false;
+            
+        } else {
+            paymentFormUpdate(response.opaqueData);
+    	}
+    } catch (error) {
+        console.error(error);
+        alert("Something went wrong while processing your card. Please try again.");
         
-        document.querySelector('[id$="authorizeSubmit"]').disabled = false;
-        
-    } else {
-        paymentFormUpdate(response.opaqueData);
-	}
+        var submitButton = document.querySelector('[id$="authorizeSubmit"]');
+        if (submitButton) { submitButton.disabled = false; }
+    }
 }
 
 function paymentFormUpdate(opaqueData) {
