@@ -1,5 +1,12 @@
 # Release Notes for Authorize.net for Craft Commerce
 
+## Unreleased
+
+> {warning} If you use the subscriptions gateway, confirm that the Webhook Signature Key in the gateway settings matches the Signature Key in your Authorize.net account before updating. Webhooks are now rejected when the key is empty or incorrect, and subscriptions will not be updated.
+
+### Security
+- Fixed an issue where the signature on Authorize.net webhooks was not verified in the subscriptions gateway.
+
 ## 5.0.4 - 2025-08-04
 
 > {warning} Significant changes have been made in this update, a test transaction should be processed after upgrading this plugin.

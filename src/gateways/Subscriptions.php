@@ -30,6 +30,7 @@ use Omnipay\AuthorizeNet\AIMGateway as OmnipayGateway;
 use yii\base\Event;
 use yii\base\Exception;
 use yii\base\NotSupportedException;
+use yii\web\ForbiddenHttpException;
 
 use craft\commerce\base\SubscriptionGateway as BaseGateway;
 use craft\commerce\base\Plan;
@@ -428,13 +429,12 @@ class Subscriptions extends BaseGateway
      */
     public function processWebHook(): WebResponse
     {
+        // Nothing in the request can be trusted until the signature has been verified.
+        // Commerce logs this exception and returns the status code, and Authorize.net will retry the notification later.
+        
+        $this->verifyWebhookSignature();
         
         $payload = Craft::$app->request->getBodyParams();
-        $headers = Craft::$app->request->getHeaders();
-        
-        if(!isset($headers['X-ANET-Signature']) && $headers['X-ANET-Signature'] == Craft::parseEnv($this->webhookSignature)) {
-           return Craft::$app->end();
-        }
         
          switch($payload['eventType']) {
 
@@ -567,6 +567,46 @@ class Subscriptions extends BaseGateway
          }
         
         return Craft::$app->end();
+    }
+    
+    /**
+     * Verifies that the current request was signed by Authorize.net using the Signature Key in the gateway settings.
+     *
+     * @throws ForbiddenHttpException if the Signature Key isn't configured, or the signature is missing or invalid.
+     */
+    private function verifyWebhookSignature(): void
+    {
+        $signatureKey = trim((string)Craft::parseEnv($this->webhookSignature));
+        
+        if($signatureKey === '') {
+           throw new ForbiddenHttpException('Authorize.net Subscriptions: Webhook rejected, the Webhook Signature Key is empty in the gateway settings.');
+        }
+        
+        $request = Craft::$app->getRequest();
+        
+        // The header is formatted as "sha512=" followed by the hash in hexadecimal.
+        if(!preg_match('/^sha512=([0-9a-f]{128})$/i', trim((string)$request->getHeaders()->get('X-ANET-Signature')), $matches)) {
+           throw new ForbiddenHttpException('Authorize.net Subscriptions: Webhook rejected, the X-ANET-Signature header is missing or malformed.');
+        }
+        
+        $signature = strtolower($matches[1]);
+        $body = $request->getRawBody();
+        
+        if(hash_equals(hash_hmac('sha512', $body, $signatureKey), $signature)) {
+           return;
+        }
+        
+        // Authorize.net has been reported to sign amounts with two decimals (20.00) but send them without the trailing zeros (20).
+        // Restoring the zeros doesn't change the value of the amount, and the hash still has to match.
+        $paddedBody = preg_replace_callback('/("(?:authAmount|amount)"\s*:\s*\d+)(?:\.(\d))?(?=\s*[,}])/', function($amount) {
+           return $amount[1] . '.' . str_pad($amount[2] ?? '', 2, '0');
+        }, $body);
+        
+        if(is_string($paddedBody) && hash_equals(hash_hmac('sha512', $paddedBody, $signatureKey), $signature)) {
+           return;
+        }
+        
+        throw new ForbiddenHttpException('Authorize.net Subscriptions: Webhook rejected, the signature does not match. Check the Webhook Signature Key in the gateway settings.');
     }
     
     // Special thanks to derekm for this creative solution.
