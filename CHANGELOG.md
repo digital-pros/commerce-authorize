@@ -1,5 +1,28 @@
 # Release Notes for Authorize.net for Craft Commerce
 
+## Unreleased
+
+> {warning} **The subscriptions gateway is not available in this version.** Craft Commerce 6 removed subscriptions, so Craft will not receive renewals or cancellations. Existing subscriptions stay active in Authorize.net and **customers will keep being charged** until the subscriptions are canceled there. Don't upgrade sites that use the subscriptions gateway until you have a plan for them.
+
+> {warning} Craft Commerce 6 has not been released yet, so this version should only be used for testing.
+
+### Added
+- Support for Craft CMS 6 and Craft Commerce 6.
+
+### Changed
+- `digitalpros\commerce\authorize\events\AuthorizePaymentEvent` is now a Laravel event, and replaces `Gateway::EVENT_BEFORE_AUTHORIZE_PAYMENT`. See the README for an example.
+- Payments are declined when Accept.js is enabled and the token is missing, rather than using the card details.
+- An error is now shown if a card can't be saved.
+
+### Removed
+- Removed the subscriptions gateway.
+- Removed support for the `config/commerce-gateways.php` file, which Craft Commerce 6 no longer uses. Use environment variables for the gateway settings instead.
+- Removed the Omnipay gateway events from `craftcms/commerce-omnipay`, which isn't available for Craft Commerce 6.
+
+### Fixed
+- Partial refunds of payments that were authorized and then captured now refund the requested amount, rather than the full amount.
+- Card details are now removed before submitting control panel payments when "Remove Credit Card Data Before Submission" is enabled.
+
 ## 5.0.5 - 2026-12-28 [CRITICAL]
 
 > {warning} This is a critical security update for sites that use the subscriptions gateway. Before updating, confirm that the Webhook Signature Key in the gateway settings matches the Signature Key in your Authorize.net account. Webhooks are now rejected when the key is empty or incorrect, and subscriptions will not be updated.

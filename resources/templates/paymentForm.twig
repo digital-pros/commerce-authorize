@@ -1,0 +1,95 @@
+{# The markup and field names match the previous versions, so that custom styles and scripts keep working. #}
+{% macro input(paymentForm, name, attributes) %}
+    {%- set field = name == 'cc-number' ? 'number' : name -%}
+    {%- set errors = paymentForm.errors().get(field) -%}
+    <input {{ attr({
+        id: name,
+        name: name,
+        type: 'text',
+        value: paymentForm[field],
+    }|merge(attributes)|merge({
+        class: ['text', 'fullwidth', attributes.class, errors ? 'error'],
+    })) }}>
+{% endmacro %}
+
+{% macro errorList(paymentForm, names) %}
+    {%- set errors = [] -%}
+    {%- for name in names -%}
+        {%- set errors = errors|merge(paymentForm.errors().get(name)) -%}
+    {%- endfor -%}
+    {%- if errors -%}
+        <ul class="errors">
+            {%- for error in errors %}<li>{{ error }}</li>{% endfor -%}
+        </ul>
+    {%- endif -%}
+{% endmacro %}
+
+{% from _self import input, errorList %}
+
+<!-- Required to bring in JS for Processing Payment -->
+<div id="authorizeKeys" data-clientkey="{{ clientKey }}" data-apiLoginId="{{ apiLoginId }}"></div>
+
+{% if insertForm or isCpRequest %}
+
+<fieldset class="card-holder">
+    <legend>{{ 'Card Holder'|t('commerce') }}</legend>
+
+    <div class="grid" data-cols="2">
+        <!-- Card Holder Name -->
+        <div class="item" data-colspan="1">
+            {{ input(paymentForm, 'firstName', {class: 'card-holder-first-name', maxlength: 70, placeholder: 'First Name'|t('commerce'), required: true, autocomplete: 'given-name'}) }}
+        </div>
+        <div class="item" data-colspan="1">
+            {{ input(paymentForm, 'lastName', {class: 'card-holder-last-name', maxlength: 70, placeholder: 'Last Name'|t('commerce'), required: true, autocomplete: 'family-name'}) }}
+        </div>
+    </div>
+
+    {{ errorList(paymentForm, ['firstName', 'lastName']) }}
+</fieldset>
+
+<!-- Card Number -->
+<fieldset class="card-data">
+    <legend>{{ 'Card'|t('commerce') }}</legend>
+
+    <div class="multitext">
+        <div class="multitextrow">
+            {{ input(paymentForm, acceptJS ? 'cc-number' : 'number', {class: 'card-number', maxlength: 19, placeholder: 'Card Number'|t('commerce'), autocomplete: 'cc-number'}) }}
+        </div>
+        <div class="multitextrow"{% if isCpRequest %} style="display: flex; gap: 1%; margin-top: 1%;"{% endif %}>
+            {{ input(paymentForm, 'month', {class: 'card-expiry', maxlength: 2, placeholder: 'MM'|t('commerce'), autocomplete: 'cc-exp-month'}) }}
+            {{ input(paymentForm, 'year', {class: 'card-expiry', maxlength: 4, placeholder: 'YYYY'|t('commerce'), autocomplete: 'cc-exp-year'}) }}
+            {{ input(paymentForm, 'cvv', {class: 'card-cvc', placeholder: 'CVV'|t('commerce'), autocomplete: 'cc-csc'}) }}
+        </div>
+    </div>
+
+    {{ errorList(paymentForm, ['number', 'month', 'year', 'cvv']) }}
+</fieldset>
+
+{% if acceptJS %}
+    <input id="token" name="token" type="hidden">
+    <input id="tokenDescriptor" name="tokenDescriptor" type="hidden">
+{% endif %}
+
+{% if isCpRequest %}
+    {% if acceptJS %}
+        <script>
+            (function() {
+                var form = document.querySelector('#paymentmodal #gateway-{{ gateway.id }}-form form');
+
+                if (form) {
+                    form.addEventListener('submit', function(event) {
+                        event.preventDefault();
+                        form.querySelector('input[type=submit]').setAttribute('id', 'authorizeSubmit');
+                        sendPaymentDataToAnet({{ eraseCardData ? 'true' : 'false' }}, form);
+                    });
+                }
+            })();
+        </script>
+    {% endif %}
+{% elseif acceptJS %}
+    <button id="authorizeSubmit" name="authorizeSubmit" onclick="event.preventDefault(); sendPaymentDataToAnet({{ eraseCardData ? 'true' : 'false' }});">{{ gateway.paymentButton ?: 'Pay Now' }}</button>
+{% else %}
+    <button id="submit" name="submit">{{ gateway.paymentButton ?: 'Pay Now' }}</button>
+{% endif %}
+
+{% endif %}

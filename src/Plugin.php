@@ -1,20 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace digitalpros\commerce\authorize;
 
-
+use CraftCms\Cms\Plugin\Plugin as BasePlugin;
+use CraftCms\Commerce\Payment\Gateway\GatewayTypes;
 use digitalpros\commerce\authorize\gateways\Gateway;
-use digitalpros\commerce\authorize\gateways\Subscriptions;
-
-use Craft;
-use craft\services\Plugins;
-use craft\events\PluginEvent;
-use craft\commerce\services\Gateways;
-use craft\events\RegisterComponentTypesEvent;
-use craft\log\FileTarget;
-use yii\log\Logger;
-use yii\base\Event;
-
 
 /**
  * Plugin represents the Authorize.net plugin.
@@ -22,29 +14,10 @@ use yii\base\Event;
  * @author Digital Pros <hello@digitalpros.co>
  * @since  1.0
  */
-class Plugin extends \craft\base\Plugin
+class Plugin extends BasePlugin
 {
-    // Public Methods
-    // =========================================================================
-    
-    /**
-     * @var Authorize
-     */
-    public static $plugin;
-
-    /**
-     * @inheritdoc
-     */
-    public function init()
+    public function boot(GatewayTypes $gatewayTypes): void
     {
-        parent::init();
-        self::$plugin = $this;
-
-        Event::on(Gateways::class, Gateways::EVENT_REGISTER_GATEWAY_TYPES,  function(RegisterComponentTypesEvent $event) {
-            $event->types[] = Gateway::class;
-            $event->types[] = Subscriptions::class;
-        });
+        $gatewayTypes->register(Gateway::class);
     }
-
-    
 }

@@ -5,13 +5,14 @@
 This gateway utilizes the thephpleague/omnipay-authorizenet Authorize.net driver, and will update the Authorize.net AIM gateway from Craft Commerce 1.
 
 #### Requirements
-- Craft 5 (or later)
-- Craft Commerce 5
+- Craft 6
+- Craft Commerce 6
+- PHP 8.5
 
-> **Note**
-> Craft Commerce 4 changed the name and ID attributes on payment fields to include the payment handle (see the code examples below). Sites that use the default form will be updated automatically, but payment forms that use a custom form will need to be updated. Please run test transactions through each Authorize.net gateway after updating to this version. Run into a problem? Open an issue or drop us a note at hello@digitalpros.co.
+> **Warning**
+> Craft Commerce 6 has not been released yet, so this version should only be used for testing.
 
-This gateway is a commercial plugin for Craft 5 and can be installed using the Craft plugin store, or by updating the composer.json file to require this gateway.
+This gateway is a commercial plugin for Craft 6 and can be installed using the Craft plugin store, or by updating the composer.json file to require this gateway.
 
 ```composer require digital-pros/commerce-authorize ```
 
@@ -97,55 +98,25 @@ When Accept.js is enabled, Craft Commerce does not process the credit card numbe
 
 ## Subscriptions
 
-As of version 1.5, we've added a new subscriptions gateway to this Authorize.net plugin. Because Authorize.net doesn't offer subscription plans, this feature has been implemented using the Authorize.net CIM and Recurring Billing. This implementation does require a separate gateway, but both gateways can run simultaneously in the same Commerce installation. The subscription gateway cannot be used for regular transactions or refunds, it only works within Craft Commerce subscriptions. *You will want to exclude this gateway's saved payment methods from your checkout process.*
+Craft Commerce 6 removed subscriptions, so the subscriptions gateway is only available in the Craft 4 and Craft 5 versions of this plugin.
 
-With those things in mind, you will setup all of your "plans" in the gateway settings before referencing those plans within the Craft Commerce subscriptions plans settings area. Plans can be set to bill on a daily or monthly basis, with a minimum of 7 days or 1 month between each billing cycle. You can offer trial periods with adjustable (or free) rates, and even offset the first billing date (which will extend a trial).
+&#9888; **WARNING: Upgrading to Craft 6 does not cancel existing subscriptions.** Authorize.net will keep charging those customers, and Craft will no longer receive the renewals and cancellations. Cancel the subscriptions in Authorize.net, or stay on Craft 5, before upgrading a site that uses the subscriptions gateway.
 
-When specifying the trial length from the front-end, be sure to specify the length in periods (matching your plan settings in the gateway) rather than days. The plugin will convert the months to days automatically, adding the additional days from the extended start date as necessary.
+## Sending a Custom Invoice Number and Description
 
-Because Authorize.net CIM requires additional billing fields, there will be some additional required fields depending on your Authorize.net settings. All of these fields are available within the default form, but could be moved to hidden fields if you wished to pull this information from the customer profile.
+If you'd like to send a custom order number and description with your payments, you can listen for the following event in a custom plugin or your app's service provider.
 
-You will need to setup webhooks in your Authorize.net account in order for Authorize.net to properly calculate the next billing date and cancel a subscription when it's no longer valid. A valid Signature Key is also required in the gateway settings to validate that the calls originate from Authorize.net. You will want to subscribe to all Subscription Events, and all Payment Events except for the fraud (x3) and priorAuthCapture.created events.
+```php
+use digitalpros\commerce\authorize\events\AuthorizePaymentEvent;
+use Illuminate\Support\Facades\Event;
 
-*Note: Authorize.net requires a 15-second delay while creating a CIM contact, so you may want to build a waiting indicator into your interface.*
+Event::listen(function(AuthorizePaymentEvent $event) {
+    $order = $event->transaction->getOrder();
 
-CraftCMS default store templates in the Craft Commerce repository do not include a payment form with subscriptions because Stripe only supports one payment method (a primary payment method per customer), but you will need to add a payment form to your subscriptions (Craft Commerce 4.6.2 or later) using the following template code:
-
+    $event->invoiceNumber = $order->getShortNumber(); // 20 Characters Max
+    $event->description = "Custom Order Description"; // 255 Characters Max
+});
 ```
-{% namespace plan.getGateway().handle|commercePaymentFormNamespace %}
-  {{ plan.getGateway().getPaymentFormHtml({})|raw }}
-{% endnamespace %}
-```
-
-We've enabled the discussions area in the repository for general subscriptions feedback, but if you have questions about the new subscription functionality, or if you find a bug while testing, please let us know by opening an issue or dropping us a note at hello@digitalpros.co.
-
-## Sending a Custom Invoice Number and Description (Standard Gateway Only)
-
-If you'd like to send a custom order number and description with your regular payments, you can now use the following custom event in your custom plugin.
-	
-	use digitalpros\commerce\authorize\events\AuthorizePaymentEvent;
-	use digitalpros\commerce\authorize\gateways\Gateway;
-	
-	Event::on(
-		Gateway::class,
-		Gateway::EVENT_BEFORE_AUTHORIZE_PAYMENT,
-		function(AuthorizePaymentEvent $event) {
-			
-			// @model Transaction $transaction
-			$transaction = $event->transaction;
-			// @var string $invoiceNumber
-			$invoiceNumber = $event->invoiceNumber;        
-			// @var string $description
-			$description = $event->description;
-			// @element Order $order
-			$order = $event->transaction->order;
-	
-			// Update the Invoice Number and Description
-			$event->invoiceNumber = $event->transaction->order->shortNumber; // 20 Characters Max
-			$event->description = "Custom Order Description"; // 255 Characters Max
-			
-		}
-	);
 
 ## Support
 

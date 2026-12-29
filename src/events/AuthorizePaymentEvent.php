@@ -1,36 +1,34 @@
 <?php
-/**
- * @link https://craftcms.com/
- * @copyright Copyright (c) Digital Pros, LLC
- * @license https://craftcms.github.io/license/
- */
- 
+
+declare(strict_types=1);
+
 namespace digitalpros\commerce\authorize\events;
-use yii\base\Event;
+
+use CraftCms\Commerce\Payment\Data\Transaction;
 
 /**
- * Class SubscriptionPaymentEvent
+ * Dispatched just before a payment is sent to Authorize.net, so the invoice number and description can be changed.
+ *
+ * ```php
+ * use digitalpros\commerce\authorize\events\AuthorizePaymentEvent;
+ * use Illuminate\Support\Facades\Event;
+ *
+ * Event::listen(function(AuthorizePaymentEvent $event) {
+ *     $event->description = 'Order ' . $event->transaction->getOrder()->reference;
+ * });
+ * ```
  *
  * @author Digital Pros <hello@digitalpros.co>
  * @since 2.0
  */
-class AuthorizePaymentEvent extends Event
+class AuthorizePaymentEvent
 {
-    // Properties
-    // ==========================================================================
-
-    /**
-     * @var Transaction Transaction
-     */
-    public $transaction;
-
-    /**
-     * @var Description string - Authorize.net Description (255 Characters Max)
-     */
-    public $description;
-
-    /**
-     * @var InvoiceNumber string - Authorize.net Invoice Number (20 Characters Max)
-     */
-    public $invoiceNumber;
+    public function __construct(
+        public readonly Transaction $transaction,
+        /** @var string|null Authorize.net Invoice Number (20 Characters Max) */
+        public ?string $invoiceNumber = null,
+        /** @var string|null Authorize.net Description (255 Characters Max) */
+        public ?string $description = null,
+    ) {
+    }
 }
