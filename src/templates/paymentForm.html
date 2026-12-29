@@ -153,9 +153,9 @@
                     document.querySelector("#paymentmodal #gateway-{{gateway.id}}-form input[type=submit]").setAttribute("id", "authorizeSubmit");
                     this.setAttribute("id", "paymentForm");
                     {% if gateway.disableAcceptData %}
-                        sendPaymentDataToAnet(this, true);
+                        sendPaymentDataToAnet(true);
                     {% else %}
-                        sendPaymentDataToAnet(this, false);
+                        sendPaymentDataToAnet(false);
                     {% endif %}
                 });
             }

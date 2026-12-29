@@ -348,7 +348,12 @@ class Gateway extends CreditCardGateway
                 if(!empty($parentTransaction->parentId)) {
                     $authorizeTransaction = Commerce::getInstance()->getTransactions()->getTransactionById($parentTransaction->parentId);
                     if(!empty($authorizeTransaction) && $authorizeTransaction->type == TransactionRecord::TYPE_AUTHORIZE) {
-                        $transaction = $authorizeTransaction;
+                        // The card details come from the authorization, but the amount has to be the amount of this refund.
+
+                        $refundTransaction = $transaction;
+                        $transaction = clone $authorizeTransaction;
+                        $transaction->amount = $refundTransaction->amount;
+                        $transaction->paymentAmount = $refundTransaction->paymentAmount;
                     }
                 }
             }
